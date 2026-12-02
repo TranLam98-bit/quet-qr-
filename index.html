@@ -1,4 +1,150 @@
 
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUÉT QR HÀNG LOẠT</title>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: Arial, sans-serif;
+  background: #f1f5f9;
+  color: #172033;
+}
+
+.container {
+  max-width: 520px;
+  margin: auto;
+}
+
+h2 {
+  text-align: center;
+  margin: 8px 0 16px;
+}
+
+#reader {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #111827;
+}
+
+.status {
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 8px;
+  background: #e2e8f0;
+  text-align: center;
+  font-size: 14px;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  margin: 6px 0;
+  border: 0;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.start { background: #15803d; color: white; }
+.stop { background: #475569; color: white; }
+.send { background: #2563eb; color: white; }
+.clear { background: #e2e8f0; color: #172033; }
+
+.list-box {
+  background: white;
+  padding: 14px;
+  border-radius: 10px;
+  margin-top: 14px;
+}
+
+.list-title {
+  display: flex;
+  justify-content: space-between;
+  font-weight: bold;
+  margin-bottom: 10px;
+}
+
+#scanList {
+  padding-left: 25px;
+  margin-bottom: 0;
+}
+
+#scanList li {
+  padding: 8px 2px;
+  border-bottom: 1px solid #e5e7eb;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.5;
+  margin-top: 14px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <h2>QUÉT QR HÀNG LOẠT</h2>
+
+  <div id="reader"></div>
+
+  <div id="status" class="status">
+    Nhấn MỞ CAMERA để bắt đầu quét.
+  </div>
+
+  <button class="start" id="startBtn" onclick="startCamera()">
+    MỞ CAMERA
+  </button>
+
+  <button class="stop" id="stopBtn" onclick="stopCamera()" disabled>
+    DỪNG CAMERA
+  </button>
+
+  <div class="list-box">
+    <div class="list-title">
+      <span>DANH SÁCH MÃ ĐÃ QUÉT</span>
+      <span id="count">0 mã</span>
+    </div>
+
+    <ol id="scanList"></ol>
+  </div>
+
+  <button class="clear" onclick="clearList()">
+    XÓA DANH SÁCH
+  </button>
+
+  <button class="send" id="sendBtn" onclick="sendResults()" disabled>
+    GỬI DANH SÁCH VỀ KHO
+  </button>
+
+  <div class="note">
+    Mã QR trùng sẽ tự động bỏ qua.<br>
+    Hãy kiểm tra danh sách trước khi gửi về hệ thống kho.
+  </div>
+
+</div>
+
+<script>
 let scanner = null;
 let cameraRunning = false;
 let scannedLots = [];
@@ -10,11 +156,13 @@ function showStatus(message) {
 
 function getLotFromQR(text) {
   const raw = String(text || '').trim();
+
   if (!raw) return '';
 
   try {
     const url = new URL(raw);
     const lot = url.searchParams.get('lot');
+
     if (lot) return lot.trim();
   } catch (e) {}
 
@@ -33,16 +181,19 @@ function getLotFromQR(text) {
 
 function addLot(decodedText) {
   const lot = getLotFromQR(decodedText);
+
   if (!lot) return;
 
   const now = Date.now();
 
+  // Chống đọc lặp cùng một mã trong thời gian ngắn
   if (lastScanned[lot] && now - lastScanned[lot] < 1500) {
     return;
   }
 
   lastScanned[lot] = now;
 
+  // Không thêm mã đã có trong danh sách
   if (scannedLots.includes(lot)) {
     showStatus('Mã đã có trong danh sách: ' + lot);
     return;
@@ -71,198 +222,67 @@ function renderList() {
     scannedLots.length === 0;
 }
 
-function getErrorText(error) {
-  if (error === null || error === undefined) {
-    return 'Trình duyệt không trả về thông tin lỗi.';
-  }
-
-  if (typeof error === 'string') {
-    return error;
-  }
-
-  const name = error.name || '';
-  const message = error.message || error.toString?.() || '';
-
-  return (name ? name + ': ' : '') +
-    (message || 'Không có mô tả lỗi.');
-}
-
-function setCameraButtons(running) {
-  document.getElementById('startBtn').disabled = running;
-  document.getElementById('stopBtn').disabled = !running;
-}
-
-function onQrSuccess(decodedText) {
-  addLot(decodedText);
-}
-
-function onQrFailure(errorMessage) {
-  // Không hiện lỗi trong lúc camera đang dò mã QR.
-}
-
-async function startWithCameraId(cameraId) {
-  scanner = new Html5Qrcode('reader');
-
-  await scanner.start(
-    cameraId,
-    {
-      fps: 10,
-      qrbox: function(width, height) {
-        const size = Math.floor(Math.min(width, height) * 0.75);
-        return { width: size, height: size };
-      }
-    },
-    onQrSuccess,
-    onQrFailure
-  );
-}
-
 async function startCamera() {
   if (cameraRunning) return;
 
-  if (!window.isSecureContext) {
-    showStatus('Trang cần được mở bằng HTTPS để sử dụng camera.');
-    return;
-  }
-
-  if (!navigator.mediaDevices ||
-      !navigator.mediaDevices.getUserMedia) {
-    showStatus('Trình duyệt này không hỗ trợ truy cập camera. Hãy mở bằng Safari hoặc Chrome.');
-    return;
-  }
-
   if (typeof Html5Qrcode === 'undefined') {
-    showStatus('Không tải được thư viện đọc QR. Hãy kiểm tra Internet.');
+    showStatus('Không tải được thư viện đọc QR. Hãy kiểm tra kết nối Internet.');
     return;
   }
 
-  setCameraButtons(true);
-  showStatus('Đang khởi động camera...');
-
-  let firstError = null;
-
-  // Cách 1: Ưu tiên camera sau
   try {
     scanner = new Html5Qrcode('reader');
+
+    showStatus('Đang mở camera...');
 
     await scanner.start(
       { facingMode: 'environment' },
       {
-        fps: 10,
+        fps: 12,
         qrbox: function(width, height) {
           const size = Math.floor(Math.min(width, height) * 0.75);
           return { width: size, height: size };
-        }
+        },
+        aspectRatio: 1
       },
-      onQrSuccess,
-      onQrFailure
+      function(decodedText) {
+        addLot(decodedText);
+      },
+      function(errorMessage) {
+        // Không hiển thị lỗi trong lúc camera đang dò QR.
+      }
     );
 
     cameraRunning = true;
-    setCameraButtons(true);
 
-    const video = document.querySelector('#reader video');
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('stopBtn').disabled = false;
 
-    if (video) {
-      video.setAttribute('playsinline', 'true');
-      video.setAttribute('webkit-playsinline', 'true');
-      video.muted = true;
-    }
-
-    showStatus('Camera đang hoạt động. Hãy đưa mã QR vào khung quét.');
-    return;
+    showStatus('Camera đang hoạt động. Hãy đưa từng mã QR vào khung quét.');
 
   } catch (error) {
-    firstError = error;
+    showStatus('Không mở được camera: ' + error.message);
 
-    if (scanner) {
-      try {
-        await scanner.clear();
-      } catch (e) {}
-    }
-
-    scanner = null;
-  }
-
-  // Cách 2: Nếu cách 1 thất bại, thử tìm camera theo thiết bị
-  try {
-    showStatus('Đang thử tìm camera trên điện thoại...');
-
-    const cameras = await Html5Qrcode.getCameras();
-
-    if (!cameras || cameras.length === 0) {
-      throw new Error('Không tìm thấy thiết bị camera.');
-    }
-
-    // Ưu tiên camera có tên chứa Back hoặc Rear
-    let selectedCamera = cameras.find(function(camera) {
-      return /back|rear|environment|sau/i.test(camera.label || '');
-    });
-
-    // Nếu không nhận diện được tên camera sau, chọn camera đầu tiên
-    if (!selectedCamera) {
-      selectedCamera = cameras[0];
-    }
-
-    await startWithCameraId(selectedCamera.id);
-
-    cameraRunning = true;
-    setCameraButtons(true);
-
-    const video = document.querySelector('#reader video');
-
-    if (video) {
-      video.setAttribute('playsinline', 'true');
-      video.setAttribute('webkit-playsinline', 'true');
-      video.muted = true;
-    }
-
-    showStatus('Camera đã mở. Hãy đưa mã QR vào khung quét.');
-    return;
-
-  } catch (secondError) {
-    if (scanner) {
-      try {
-        await scanner.stop();
-      } catch (e) {}
-
-      try {
-        await scanner.clear();
-      } catch (e) {}
-    }
-
-    scanner = null;
     cameraRunning = false;
-    setCameraButtons(false);
 
-    showStatus(
-      'Không mở được camera.\n' +
-      'Lần thử 1: ' + getErrorText(firstError) +
-      '\nLần thử 2: ' + getErrorText(secondError)
-    );
-
-    console.error('Lỗi mở camera lần 1:', firstError);
-    console.error('Lỗi mở camera lần 2:', secondError);
+    document.getElementById('startBtn').disabled = false;
+    document.getElementById('stopBtn').disabled = true;
   }
 }
 
 async function stopCamera() {
-  try {
-    if (scanner) {
-      if (cameraRunning) {
-        await scanner.stop();
-      }
+  if (!scanner || !cameraRunning) return;
 
-      await scanner.clear();
-    }
-  } catch (error) {
-    console.warn('Lỗi khi dừng camera:', error);
-  }
+  try {
+    await scanner.stop();
+    await scanner.clear();
+  } catch (e) {}
 
   scanner = null;
   cameraRunning = false;
 
-  setCameraButtons(false);
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
 
   showStatus('Đã dừng camera. Danh sách mã vẫn được giữ lại.');
 }
@@ -287,11 +307,12 @@ async function sendResults() {
 
   const lots = scannedLots.slice();
 
+  // Gửi danh sách về trang Apps Script đã mở trang camera
   if (window.opener && !window.opener.closed) {
     window.opener.postMessage({
       type: 'QR_BATCH_RESULT',
       lots: lots
-    }, 'https://script.google.com');
+    }, '*');
 
     showStatus('Đã gửi danh sách về cửa sổ quản lý kho.');
 
@@ -307,3 +328,7 @@ async function sendResults() {
     'Chưa gửi được danh sách.'
   );
 }
+</script>
+
+</body>
+</html>
