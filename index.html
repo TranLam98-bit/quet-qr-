@@ -221,21 +221,41 @@ function renderList() {
   document.getElementById('sendBtn').disabled =
     scannedLots.length === 0;
 }
+
 async function startCamera() {
   if (cameraRunning) return;
 
   if (typeof Html5Qrcode === 'undefined') {
-    showStatus('Không tải được thư viện đọc QR. Hãy kiểm tra kết nối Internet.');
+    showStatus('Không tải được thư viện đọc QR. Hãy kiểm tra Internet.');
     return;
   }
 
   try {
     scanner = new Html5Qrcode('reader');
 
-    showStatus('Đang mở camera...');
+    showStatus('Đang yêu cầu quyền camera...');
+
+    // Theo dõi video do thư viện tạo ra
+    const reader = document.getElementById('reader');
+
+    const videoObserver = new MutationObserver(function() {
+      const video = reader.querySelector('video');
+
+      if (video) {
+        video.setAttribute('playsinline', '');
+        video.setAttribute('webkit-playsinline', '');
+        video.setAttribute('autoplay', '');
+        video.muted = true;
+      }
+    });
+
+    videoObserver.observe(reader, {
+      childList: true,
+      subtree: true
+    });
 
     await scanner.start(
-      { facingMode: { ideal: 'environment' } },
+      { facingMode: 'environment' },
       {
         fps: 10,
         qrbox: function(width, height) {
@@ -246,36 +266,44 @@ async function startCamera() {
       function(decodedText) {
         addLot(decodedText);
       },
-      function(errorMessage) {
-        // Không hiển thị lỗi khi camera đang dò QR.
-      }
+      function(errorMessage) {}
     );
 
     cameraRunning = true;
 
-    const video = document.querySelector('#reader video');
+    const video = reader.querySelector('video');
+
     if (video) {
-      video.setAttribute('playsinline', 'true');
-      video.setAttribute('webkit-playsinline', 'true');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
+      video.setAttribute('autoplay', '');
       video.muted = true;
-      video.play().catch(function() {});
+      await video.play().catch(function() {});
     }
 
     document.getElementById('startBtn').disabled = true;
     document.getElementById('stopBtn').disabled = false;
 
-    showStatus('Camera đang hoạt động. Hãy đưa từng mã QR vào khung quét.');
+    showStatus('Camera đang hoạt động. Hãy đưa mã QR vào khung quét.');
 
   } catch (error) {
     showStatus('Không mở được camera: ' + error.message);
 
     cameraRunning = false;
+
+    if (scanner) {
+      try {
+        await scanner.clear();
+      } catch (e) {}
+    }
+
     scanner = null;
 
     document.getElementById('startBtn').disabled = false;
     document.getElementById('stopBtn').disabled = true;
   }
 }
+
 async function stopCamera() {
   if (!scanner || !cameraRunning) return;
 
