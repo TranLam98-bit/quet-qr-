@@ -221,7 +221,6 @@ function renderList() {
   document.getElementById('sendBtn').disabled =
     scannedLots.length === 0;
 }
-
 async function startCamera() {
   if (cameraRunning) return;
 
@@ -236,24 +235,31 @@ async function startCamera() {
     showStatus('Đang mở camera...');
 
     await scanner.start(
-      { facingMode: 'environment' },
+      { facingMode: { ideal: 'environment' } },
       {
-        fps: 12,
+        fps: 10,
         qrbox: function(width, height) {
           const size = Math.floor(Math.min(width, height) * 0.75);
           return { width: size, height: size };
-        },
-        aspectRatio: 1
+        }
       },
       function(decodedText) {
         addLot(decodedText);
       },
       function(errorMessage) {
-        // Không hiển thị lỗi trong lúc camera đang dò QR.
+        // Không hiển thị lỗi khi camera đang dò QR.
       }
     );
 
     cameraRunning = true;
+
+    const video = document.querySelector('#reader video');
+    if (video) {
+      video.setAttribute('playsinline', 'true');
+      video.setAttribute('webkit-playsinline', 'true');
+      video.muted = true;
+      video.play().catch(function() {});
+    }
 
     document.getElementById('startBtn').disabled = true;
     document.getElementById('stopBtn').disabled = false;
@@ -264,12 +270,12 @@ async function startCamera() {
     showStatus('Không mở được camera: ' + error.message);
 
     cameraRunning = false;
+    scanner = null;
 
     document.getElementById('startBtn').disabled = false;
     document.getElementById('stopBtn').disabled = true;
   }
 }
-
 async function stopCamera() {
   if (!scanner || !cameraRunning) return;
 
