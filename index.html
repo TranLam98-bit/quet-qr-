@@ -286,22 +286,42 @@ async function startCamera() {
 
     showStatus('Camera đang hoạt động. Hãy đưa mã QR vào khung quét.');
 
-  } catch (error) {
-    showStatus('Không mở được camera: ' + error.message);
+  
+} catch (error) {
+  console.error('LỖI CAMERA GỐC:', error);
 
-    cameraRunning = false;
+  let errorText = '';
 
-    if (scanner) {
-      try {
-        await scanner.clear();
-      } catch (e) {}
-    }
-
-    scanner = null;
-
-    document.getElementById('startBtn').disabled = false;
-    document.getElementById('stopBtn').disabled = true;
+  if (error && error.name) {
+    errorText += error.name + ': ';
   }
+
+  if (error && error.message) {
+    errorText += error.message;
+  } else {
+    errorText += String(error);
+  }
+
+  if (!window.isSecureContext) {
+    errorText += ' | Trang không ở chế độ HTTPS an toàn.';
+  }
+
+  showStatus('Không mở được camera: ' + errorText);
+
+  cameraRunning = false;
+
+  if (scanner) {
+    try {
+      await scanner.clear();
+    } catch (e) {}
+  }
+
+  scanner = null;
+
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+}
+
 }
 
 async function stopCamera() {
