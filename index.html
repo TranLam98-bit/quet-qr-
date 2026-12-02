@@ -1,0 +1,334 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUÉT QR HÀNG LOẠT</title>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: Arial, sans-serif;
+  background: #f1f5f9;
+  color: #172033;
+}
+
+.container {
+  max-width: 520px;
+  margin: auto;
+}
+
+h2 {
+  text-align: center;
+  margin: 8px 0 16px;
+}
+
+#reader {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #111827;
+}
+
+.status {
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 8px;
+  background: #e2e8f0;
+  text-align: center;
+  font-size: 14px;
+}
+
+button {
+  width: 100%;
+  padding: 15px;
+  margin: 6px 0;
+  border: 0;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.start { background: #15803d; color: white; }
+.stop { background: #475569; color: white; }
+.send { background: #2563eb; color: white; }
+.clear { background: #e2e8f0; color: #172033; }
+
+.list-box {
+  background: white;
+  padding: 14px;
+  border-radius: 10px;
+  margin-top: 14px;
+}
+
+.list-title {
+  display: flex;
+  justify-content: space-between;
+  font-weight: bold;
+  margin-bottom: 10px;
+}
+
+#scanList {
+  padding-left: 25px;
+  margin-bottom: 0;
+}
+
+#scanList li {
+  padding: 8px 2px;
+  border-bottom: 1px solid #e5e7eb;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.5;
+  margin-top: 14px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <h2>QUÉT QR HÀNG LOẠT</h2>
+
+  <div id="reader"></div>
+
+  <div id="status" class="status">
+    Nhấn MỞ CAMERA để bắt đầu quét.
+  </div>
+
+  <button class="start" id="startBtn" onclick="startCamera()">
+    MỞ CAMERA
+  </button>
+
+  <button class="stop" id="stopBtn" onclick="stopCamera()" disabled>
+    DỪNG CAMERA
+  </button>
+
+  <div class="list-box">
+    <div class="list-title">
+      <span>DANH SÁCH MÃ ĐÃ QUÉT</span>
+      <span id="count">0 mã</span>
+    </div>
+
+    <ol id="scanList"></ol>
+  </div>
+
+  <button class="clear" onclick="clearList()">
+    XÓA DANH SÁCH
+  </button>
+
+  <button class="send" id="sendBtn" onclick="sendResults()" disabled>
+    GỬI DANH SÁCH VỀ KHO
+  </button>
+
+  <div class="note">
+    Mã QR trùng sẽ tự động bỏ qua.<br>
+    Hãy kiểm tra danh sách trước khi gửi về hệ thống kho.
+  </div>
+
+</div>
+
+<script>
+let scanner = null;
+let cameraRunning = false;
+let scannedLots = [];
+let lastScanned = {};
+
+function showStatus(message) {
+  document.getElementById('status').textContent = message;
+}
+
+function getLotFromQR(text) {
+  const raw = String(text || '').trim();
+
+  if (!raw) return '';
+
+  try {
+    const url = new URL(raw);
+    const lot = url.searchParams.get('lot');
+
+    if (lot) return lot.trim();
+  } catch (e) {}
+
+  const match = raw.match(/[?&]lot=([^&#]+)/i);
+
+  if (match) {
+    try {
+      return decodeURIComponent(match[1]).trim();
+    } catch (e) {
+      return match[1].trim();
+    }
+  }
+
+  return raw;
+}
+
+function addLot(decodedText) {
+  const lot = getLotFromQR(decodedText);
+
+  if (!lot) return;
+
+  const now = Date.now();
+
+  // Chống đọc lặp cùng một mã trong thời gian ngắn
+  if (lastScanned[lot] && now - lastScanned[lot] < 1500) {
+    return;
+  }
+
+  lastScanned[lot] = now;
+
+  // Không thêm mã đã có trong danh sách
+  if (scannedLots.includes(lot)) {
+    showStatus('Mã đã có trong danh sách: ' + lot);
+    return;
+  }
+
+  scannedLots.push(lot);
+  renderList();
+
+  showStatus('ĐÃ QUÉT: ' + lot);
+}
+
+function renderList() {
+  const list = document.getElementById('scanList');
+  list.innerHTML = '';
+
+  scannedLots.forEach(function(lot) {
+    const li = document.createElement('li');
+    li.textContent = lot;
+    list.appendChild(li);
+  });
+
+  document.getElementById('count').textContent =
+    scannedLots.length + ' mã';
+
+  document.getElementById('sendBtn').disabled =
+    scannedLots.length === 0;
+}
+
+async function startCamera() {
+  if (cameraRunning) return;
+
+  if (typeof Html5Qrcode === 'undefined') {
+    showStatus('Không tải được thư viện đọc QR. Hãy kiểm tra kết nối Internet.');
+    return;
+  }
+
+  try {
+    scanner = new Html5Qrcode('reader');
+
+    showStatus('Đang mở camera...');
+
+    await scanner.start(
+      { facingMode: 'environment' },
+      {
+        fps: 12,
+        qrbox: function(width, height) {
+          const size = Math.floor(Math.min(width, height) * 0.75);
+          return { width: size, height: size };
+        },
+        aspectRatio: 1
+      },
+      function(decodedText) {
+        addLot(decodedText);
+      },
+      function(errorMessage) {
+        // Không hiển thị lỗi trong lúc camera đang dò QR.
+      }
+    );
+
+    cameraRunning = true;
+
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('stopBtn').disabled = false;
+
+    showStatus('Camera đang hoạt động. Hãy đưa từng mã QR vào khung quét.');
+
+  } catch (error) {
+    showStatus('Không mở được camera: ' + error.message);
+
+    cameraRunning = false;
+
+    document.getElementById('startBtn').disabled = false;
+    document.getElementById('stopBtn').disabled = true;
+  }
+}
+
+async function stopCamera() {
+  if (!scanner || !cameraRunning) return;
+
+  try {
+    await scanner.stop();
+    await scanner.clear();
+  } catch (e) {}
+
+  scanner = null;
+  cameraRunning = false;
+
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+
+  showStatus('Đã dừng camera. Danh sách mã vẫn được giữ lại.');
+}
+
+function clearList() {
+  if (!confirm('Bạn có chắc muốn xóa toàn bộ mã đã quét?')) return;
+
+  scannedLots = [];
+  lastScanned = {};
+
+  renderList();
+  showStatus('Đã xóa danh sách.');
+}
+
+async function sendResults() {
+  if (scannedLots.length === 0) {
+    showStatus('Chưa có mã QR nào được quét.');
+    return;
+  }
+
+  await stopCamera();
+
+  const lots = scannedLots.slice();
+
+  // Gửi danh sách về trang Apps Script đã mở trang camera
+  if (window.opener && !window.opener.closed) {
+    window.opener.postMessage({
+      type: 'QR_BATCH_RESULT',
+      lots: lots
+    }, '*');
+
+    showStatus('Đã gửi danh sách về cửa sổ quản lý kho.');
+
+    setTimeout(function() {
+      window.close();
+    }, 800);
+
+    return;
+  }
+
+  showStatus(
+    'Không tìm thấy cửa sổ quản lý kho đã mở trang camera. ' +
+    'Chưa gửi được danh sách.'
+  );
+}
+</script>
+
+</body>
+</html>
