@@ -261,13 +261,15 @@ async function startCamera() {
     showStatus('Camera đang hoạt động. Hãy đưa từng mã QR vào khung quét.');
 
   } catch (error) {
-    showStatus('Không mở được camera: ' + error.message);
+  console.error('LỖI CAMERA:', error);
 
-    cameraRunning = false;
+  showStatus('Không mở được camera: ' + String(error));
 
-    document.getElementById('startBtn').disabled = false;
-    document.getElementById('stopBtn').disabled = true;
-  }
+  cameraRunning = false;
+
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+}
 }
 
 async function stopCamera() {
